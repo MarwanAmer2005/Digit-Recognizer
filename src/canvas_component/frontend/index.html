@@ -1,0 +1,56 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html,body{margin:0;padding:0;background:transparent;font-family:system-ui,sans-serif}
+  #wrap{display:flex;flex-direction:column;align-items:center;gap:10px}
+  canvas{background:#000;border-radius:16px;touch-action:none;cursor:crosshair;
+         box-shadow:0 6px 20px rgba(79,70,229,.25);border:3px solid #4f46e5}
+  button{padding:7px 22px;border:0;border-radius:12px;color:#fff;font-weight:600;
+         font-size:14px;cursor:pointer;background:linear-gradient(120deg,#4f46e5,#7c3aed)}
+  button:hover{filter:brightness(1.1)}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="c" width="280" height="280"></canvas>
+  <button id="clear">Clear</button>
+</div>
+<script>
+// Minimal Streamlit component (no build step): draw with mouse / finger, white ink on black.
+const send = (type, data) =>
+  window.parent.postMessage(Object.assign({isStreamlitMessage: true, type}, data), "*");
+const cv = document.getElementById("c"), ctx = cv.getContext("2d");
+let drawing = false, brush = 22, last = null;
+
+function reset() { ctx.fillStyle = "#000"; ctx.fillRect(0, 0, cv.width, cv.height); }
+function pos(e) {
+  const r = cv.getBoundingClientRect();
+  return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height];
+}
+function line(a, b) {
+  ctx.strokeStyle = "#fff"; ctx.lineWidth = brush; ctx.lineCap = "round"; ctx.lineJoin = "round";
+  ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+}
+function push(value) { send("streamlit:setComponentValue", {value, dataType: "json"}); }
+
+cv.addEventListener("pointerdown", e => { drawing = true; cv.setPointerCapture(e.pointerId); last = pos(e); line(last, last); });
+cv.addEventListener("pointermove", e => { if (!drawing) return; const p = pos(e); line(last, p); last = p; });
+function end() { if (!drawing) return; drawing = false; push(cv.toDataURL("image/png")); }
+cv.addEventListener("pointerup", end);
+cv.addEventListener("pointercancel", end);
+document.getElementById("clear").onclick = () => { reset(); push(""); };
+
+window.addEventListener("message", e => {
+  if (e.data.type !== "streamlit:render") return;
+  const a = e.data.args || {};
+  brush = a.brush || 22;
+  send("streamlit:setFrameHeight", {height: 350});
+});
+reset();
+send("streamlit:componentReady", {apiVersion: 1});
+send("streamlit:setFrameHeight", {height: 350});
+</script>
+</body>
+</html>
